@@ -7,9 +7,9 @@ Predicting whether a US domestic flight will depart 15 or more minutes late, usi
 
 ## Results at a glance
 
-- **Data:** 7,079,081 flights in the raw 2024 data, 1,673,114 modelled after cleaning and sampling.
-- **Best model:** Gradient Boosted Trees, with AUC-ROC 0.6975 and AUC-PR 0.3724 (baseline about 0.21, the share of delayed flights).
-- **Threshold tuning:** at threshold 0.20, GBT catches 66.3% of delays, compared with 6.5% at the default 0.50.
+- **Data:** 7,079,081 flights in the raw 2024 data, 4,888,168 modelled after cleaning and sampling.
+- **Best model:** Gradient Boosted Trees, with AUC-ROC 0.7011 and AUC-PR 0.3815 (baseline about 0.21, the share of delayed flights).
+- **Threshold tuning:** at threshold 0.20, GBT catches 67.1% of delays, compared with 7.8% at the default 0.50.
 - **Top drivers:** departure time, origin and destination airport, month, and carrier.
 
 ## Why this matters for airlines
