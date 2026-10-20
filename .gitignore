@@ -1,12 +1,19 @@
 # Data files (download from Kaggle, see data/README.md)
+data/*
+!data/README.md
 *.csv
 *.parquet
 
+# Models
+models/
+
 # Python
 __pycache__/
+.pytest_cache/
+.ruff_cache/
 
 # Jupyter
-.ipynb_checkpoints
+.ipynb_checkpoints/
 
 # Spark
 spark-warehouse/
