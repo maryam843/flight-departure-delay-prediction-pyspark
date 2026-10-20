@@ -1,5 +1,7 @@
-pyspark
-pandas
-numpy
-matplotlib
-seaborn
+# Versions from the clean local run on 2026-10-20 (Python 3.13).
+# PySpark 4 needs Java 17 or newer (JAVA_HOME must point to it).
+pyspark==4.0.2
+pandas==3.0.6
+numpy==2.5.4
+matplotlib==3.11.2
+seaborn==0.13.2
