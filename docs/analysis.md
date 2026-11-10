@@ -1,28 +1,31 @@
 # Detailed Analysis
 
-Supporting detail for the [project README](../README.md). All numbers come from the saved outputs of [the notebook](../notebooks/flight_delay_prediction_pyspark.ipynb).
+Supporting detail for the [project README](../README.md). All numbers come from the saved outputs of [the notebook](../notebooks/flight_delay_prediction_pyspark.ipynb), produced by one run from top to bottom.
 
 ## Key insights
 
-- **Departure time is the top feature** (GBT importance about 0.24). Delays build up over the day as earlier late arrivals push back later departures.
-- **July and Friday peaks:** July has the highest average delay (about 22 minutes) and Friday the highest by day of week (about 14 to 15 minutes).
-- **Carriers differ:** F9 (Frontier) has the highest delay rate at about 28%. HA (Hawaiian) and YX have the lowest.
-- **Hub airports:** among the 10 busiest airports, DFW (about 27%) and CLT (about 26%) have the highest delay rates.
-- **Distance barely matters:** near-zero GBT importance and a 0.02 correlation with the label.
+- **Departure time is the top feature** by GBT impurity importance (`dep_time_sin` 0.2371), followed by origin airport (0.1703), month (`month_cos` 0.1421), destination airport (0.1156) and carrier (0.0948).
+- **Season and weekday:** in the EDA charts, July has the highest average departure delay, and Friday and Sunday the highest by day of week.
+- **Carriers differ:** F9 (Frontier) has the highest delay rate in the carrier chart. HA (Hawaiian) and YX have the lowest.
+- **Hub airports:** among the 10 busiest origin airports, DFW and CLT have the highest delay rates.
+- **Distance barely matters:** the lowest GBT importance (0.0021) and a 0.02 correlation with the label.
+- **On later months a simple baseline is level with the model:** trained on January to September and tested on October to December, GBT reaches AUC-ROC 0.6268 and a historical delay rate by origin airport and hour reaches 0.6278.
 
 ![GBT feature importance](../figures/gbt_feature_importance.png)
 
 ## Approach
 
 - **Pre-departure features only:** schedule, carrier, airports and distance. `dep_delay` is used only to build the label.
-- **Cyclical encoding:** month, day of week, day of month and departure time as sine/cosine pairs.
-- **StringIndexer + Pipelines:** carrier and airports indexed inside MLlib Pipelines fitted on training data only.
-- **Class weights:** 20.6% of flights are delayed (3.85 : 1), so LR and RF use a weight of 3.85 on delayed flights.
-- **CrossValidator + threshold tuning:** 3-fold CV over GBT depth and iterations, then the decision threshold is tuned without retraining.
+- **Cyclical encoding:** month, day of week, day of month and scheduled departure time as sine/cosine pairs. Departure time is converted from HHMM to minutes since midnight first, then encoded with a period of 1440.
+- **StringIndexer + Pipelines:** carrier and airports are indexed inside MLlib Pipelines fitted on the training data only.
+- **Class weights:** the ratio of on-time to delayed flights is 3.85, so Logistic Regression and Random Forest use a weight of 3.85 on delayed flights. GBT uses no weights.
+- **Baseline:** each flight is scored with the training-set delay rate of its origin airport and scheduled hour. Pairs not seen in training get the overall training delay rate.
+- **Splits:** a random split into 64% train, 16% validation and 20% test (seed 42), plus a time-based hold-out (train January to September, test October to December).
+- **CrossValidator + threshold tuning:** 3-fold CV over GBT depth and iterations on the training split. The decision threshold is then chosen on the validation split, without retraining, and the test set is scored once.
 
 ## Main results
 
-Test set of 977,141 flights. F1 is weighted across both classes.
+Random split, test set of 977,141 flights. F1 is weighted across both classes.
 
 | Model | Accuracy | Weighted F1 | AUC-ROC | AUC-PR |
 |---|---|---|---|---|
@@ -30,29 +33,56 @@ Test set of 977,141 flights. F1 is weighted across both classes.
 | Random Forest | 0.6000 | 0.6383 | 0.6709 | 0.3397 |
 | GBT (untuned) | 0.7969 | 0.7306 | 0.7011 | 0.3815 |
 | GBT (tuned, CV) | 0.7969 | 0.7306 | 0.7011 | 0.3815 |
+| Baseline (origin + hour) | n/a | n/a | 0.6572 | 0.3130 |
 
-Lowering the GBT threshold to 0.20 catches 67.1% of delays instead of 7.8%. The full threshold table is in [Threshold tuning](#threshold-tuning) below.
+The baseline gives a score, not a class, so it has no accuracy or F1.
+
+With the threshold of 0.20 chosen on the validation split, GBT on the test set has precision 0.3135 and recall 0.6713. At the default 0.5 its recall (TP rate) is 0.0775. See [Threshold tuning](#threshold-tuning) below.
 
 ![Threshold tuning](../figures/threshold_tuning.png)
 
-The red line in the plot marks 0.35, which the plot code labels "Suggested threshold". The threshold chosen in the analysis is 0.20, where delayed-class F1 is highest.
+The red dashed line in the plot marks the chosen threshold, 0.20, where the delayed-class F1 on the validation split is highest.
+
+## Time-based hold-out
+
+The same pipelines and the baseline are trained on January to September (3,650,810 flights) and tested on October to December (1,237,358 flights).
+
+| Model | Random split AUC-ROC | Random split AUC-PR | Time split AUC-ROC | Time split AUC-PR |
+|---|---|---|---|---|
+| Logistic Regression | 0.6531 | 0.3092 | 0.6105 | 0.2148 |
+| Random Forest | 0.6709 | 0.3397 | 0.6236 | 0.2290 |
+| GBT (untuned) | 0.7011 | 0.3815 | 0.6268 | 0.2258 |
+| Baseline (origin + hour) | 0.6572 | 0.3130 | 0.6278 | 0.2317 |
+
+- Every model scores lower on later months than on the random split.
+- On later months the baseline is level with GBT on AUC-ROC (0.6278 vs 0.6268) and has the highest AUC-PR (0.2317).
+- The random split puts flights from the same days and airports in both train and test, so its scores are optimistic for predicting future flights.
+- Accuracy is not compared between the two splits, because it depends on the share of delayed flights in each test set.
 
 ## Repository structure
 
 ```
 ├── README.md
-├── requirements.txt
-├── data/README.md          # dataset source and columns used (raw data not included)
-├── docs/analysis.md        # results, insights, limitations, next steps, figures
-├── figures/                # plots saved from the notebook
-└── notebooks/flight_delay_prediction_pyspark.ipynb
+├── LICENSE
+├── requirements.txt          # pinned versions (Java 17 or later is also needed)
+├── requirements-dev.txt      # adds pytest and ruff
+├── pyproject.toml            # pytest and ruff settings
+├── .github/workflows/ci.yml  # ruff and pytest on every push
+├── data/README.md            # dataset source and columns used (raw data not included)
+├── docs/analysis.md          # results, insights, limitations, next steps, figures
+├── figures/                  # plots saved by the notebook run
+├── notebooks/flight_delay_prediction_pyspark.ipynb
+├── src/features.py           # time conversion, cyclic encoding and row-count helpers
+└── tests/test_features.py    # pytest tests for src/features.py
 ```
 
 ## Requirements and run notes
 
-`pip install -r requirements.txt` (pyspark, pandas, numpy, matplotlib, seaborn). Outside Colab you also need Java 17 or later, and you need to replace the Google Drive path.
+`pip install -r requirements.txt` installs the pinned versions (pyspark 4.0.2, pandas, numpy, matplotlib, seaborn). Spark 4 also needs Java 17 or later.
 
-The saved outputs come from a run on Spark 4.0.2. Cells were not run strictly in order, so a fresh run may differ slightly.
+The configuration cell at the top of the notebook sets the data path, output folder, seed and sample fraction. It reads the CSV from `data/flight_data_2024.csv`, or from the path in the `FLIGHT_DATA_PATH` environment variable. In Google Colab it mounts Google Drive and looks for `flight_data_2024.csv` at the top level of the mounted Drive or one folder down. Figures are saved to `figures/`.
+
+The saved outputs come from one run from top to bottom on Spark 4.0.2 (`local[4]`, 16 shuffle partitions, seed 42).
 
 ## Data and preprocessing
 
@@ -62,42 +92,47 @@ Source: [Flight Data 2024 on Kaggle](https://www.kaggle.com/datasets/hrishitpati
 |---|---|
 | Raw file | 7,079,081 |
 | Keep 11 columns, remove cancelled flights (`cancelled == 0`) | 6,982,766 |
-| 70% random sample (seed 42), drop rows with nulls in `dep_delay`, `distance`, `crs_elapsed_time` | 4,888,168 |
-| Train split (80%, seed 42) | 3,129,022 |
+| Fixed partitioning, 70% random sample (seed 42) | 4,888,168 |
+| Drop rows with nulls in `dep_delay`, `distance`, `crs_elapsed_time` | 4,888,168 |
+| Train split (64%) | 3,129,022 |
+| Validation split (16%) | 782,005 |
 | Test split (20%) | 977,141 |
 
+- `cancelled` holds only 0 and 1. The filter removes 96,315 cancelled flights.
+- The null drop removes 0 rows.
 - Label: 1 if `dep_delay` >= 15 minutes, otherwise 0.
 - Only features known before departure are used. `dep_delay` is used only to build the label.
-- `crs_elapsed_time` was dropped as a feature because it has a 0.98 correlation with `distance`.
+- `crs_elapsed_time` is not used as a feature because it has a 0.98 correlation with `distance`.
 
 ## Feature engineering
 
-- **Cyclical encoding.** Month, day of week, day of month and scheduled departure time are circular (December is next to January, 23:59 is next to 00:00). Each one is turned into a sine and a cosine column, giving 8 columns.
-- **Categorical columns.** Carrier, origin airport and destination airport are converted to numeric indices with `StringIndexer` (`handleInvalid="keep"` so unseen airports in the test set do not cause errors).
+- **Cyclical encoding.** Month, day of week, day of month and scheduled departure time are circular (December is next to January, 23:59 is next to 00:00). Departure time is converted from HHMM to minutes since midnight before encoding. Each value becomes a sine and a cosine column, giving 8 columns.
+- **Categorical columns.** Carrier, origin airport and destination airport are converted to numeric indices with `StringIndexer` (`handleInvalid="keep"` so airports not seen in training do not cause errors).
 - **Final feature set.** 12 features: `carrier_idx`, `origin_idx`, `dest_idx`, `distance`, `month_sin`, `month_cos`, `dow_sin`, `dow_cos`, `day_of_month_sin`, `day_of_month_cos`, `dep_time_sin`, `dep_time_cos`.
 - **Pipelines.** The indexers, `VectorAssembler` and model are wrapped in MLlib `Pipeline`s, so the indexers are fitted on the training data only.
 
 ## Class imbalance
 
-- Delayed: 1,007,765 flights (20.6%). On time: 3,880,403 flights (79.4%). Ratio 3.85 : 1.
-- A model that always predicts "on time" would get about 79% accuracy, so accuracy alone is not a useful metric here.
+- Delayed: 1,007,765 flights. On time: 3,880,403 flights. Ratio 3.85 : 1. The label mean is 0.2062.
+- A model that always predicts "on time" is right for most flights, so accuracy alone is not a useful metric here.
 - Logistic Regression and Random Forest were trained with a weight of 3.85 on delayed flights (`weightCol`).
-- GBT was trained without class weights. Spark 3.0+ supports `weightCol` for GBT, so adding weights is a planned improvement.
+- GBT was trained without class weights. Spark's GBT supports `weightCol`, so adding weights is a possible next step.
 
 ## Models
 
-Four models were compared on the test set (977,141 flights):
+Four models and a baseline were compared on the test set (977,141 flights):
 
 - Logistic Regression (`maxIter=10`, weighted)
 - Random Forest (20 trees, `maxDepth=5`, weighted)
 - Gradient Boosted Trees (`maxIter=20`, `maxDepth=5`, no weights)
 - GBT tuned with 3-fold `CrossValidator` over `maxDepth` in {3, 5} and `maxIter` in {10, 20}
+- Baseline: training-set delay rate by origin airport and scheduled hour
 
-How to read the main results table in the README:
+How to read the main results table:
 
 - **F1 is weighted across both classes**, so it is pulled up by the large on-time class. The delayed-class numbers below are more informative.
-- **AUC-PR baseline is about 0.21**, the share of delayed flights. A random model would score about 0.21, so GBT's 0.3815 is a real improvement, but a modest one.
-- **Tuned and untuned GBT are identical.** Cross-validation picked `maxDepth=5`, `maxIter=20` (CV AUC 0.7012), which were already the untuned settings. CV AUC ranged from 0.6801 to 0.7012 across the 4 settings.
+- **AUC-PR is compared with the share of delayed flights** (label mean 0.2062). A random scorer would reach about that value, so GBT's 0.3815 is a real but modest improvement, and the baseline already reaches 0.3130.
+- **Tuned and untuned GBT are identical.** The cross-validation grid picked `maxDepth=5`, `maxIter=20` (CV AUC 0.7012), the same settings as the untuned model. CV AUC ranged from 0.6801 to 0.7012 across the 4 settings.
 
 Delayed-class (class 1) metrics at the default 0.5 threshold:
 
@@ -107,11 +142,11 @@ Delayed-class (class 1) metrics at the default 0.5 threshold:
 | Random Forest | 0.2928 | 0.6652 | 0.4066 |
 | GBT | 0.5485 | 0.0775 | 0.1358 |
 
-The weighted models flag many flights and catch about two thirds of delays, but with many false alarms. The unweighted GBT at 0.5 almost never predicts a delay and catches only 7.8% of them.
+The weighted models flag many flights and catch about two thirds of delays, but with many false alarms. The unweighted GBT at 0.5 almost never predicts a delay and catches only a small share of them.
 
 ## Threshold tuning
 
-GBT ranks flights best (highest AUC-ROC and AUC-PR), but the default 0.5 threshold is too high for a 20.6% positive class. The threshold on GBT's predicted probability was varied without retraining:
+GBT ranks flights best on the random split, but the default 0.5 threshold is too high for this imbalanced label. The threshold on GBT's predicted probability was varied on the **validation split** (782,005 flights), without retraining:
 
 | Threshold | Accuracy | Precision | Recall | F1 (delayed) |
 |---|---|---|---|---|
@@ -129,7 +164,9 @@ GBT ranks flights best (highest AUC-ROC and AUC-PR), but the default 0.5 thresho
 | 0.65 | 0.7936 | 0.9375 | 0.0001 | 0.0002 |
 | 0.70 to 0.85 | 0.7936 | 0.0000 | 0.0000 | 0.0000 |
 
-The best delayed-class F1 is **0.4291 at threshold 0.20**, with recall 0.673 and precision 0.315. At the default 0.50, recall is only 0.078. Lowering the threshold raises recall about tenfold without retraining.
+The best delayed-class F1 on validation is **0.4291 at threshold 0.20**, so 0.20 is chosen. The test set plays no part in this choice.
+
+The chosen threshold is then applied to the **test set** once: accuracy 0.6295, precision 0.3135, recall 0.6713, F1 0.4274.
 
 Confusion matrix at threshold 0.20 (test set):
 
@@ -149,25 +186,27 @@ In operational terms, 135,103 real delays get an early flag and 66,158 are misse
 | GBT (untuned) | 0.7048 | 0.7011 | 0.0036 |
 | GBT (tuned) | 0.7048 | 0.7011 | 0.0037 |
 
-All train vs test AUC gaps are under 0.01, so none of the models is overfitting. The limit on performance comes from the features available, not from model variance.
+All train vs test AUC gaps on the random split are at most 0.0037, below the 0.05 rule the notebook uses for overfitting. These gaps compare rows from the same random split. They do not cover later months, where the time-based hold-out gives lower scores.
 
 ## Known limitations
 
-- **Cancelled-flight filter.** Filtering to `cancelled == 0` removed 1.4% of rows (7,079,081 to 6,982,766). That is far above typical cancellation rates. It may also be dropping rows where `cancelled` is null. This needs to be checked.
-- **Null drop.** Sampling 70% of 6,982,766 rows and then dropping nulls left 4,888,168 rows, so the null drop removed about half of the sample. The removed rows may not be random.
-- **Threshold chosen on the test set.** The 0.20 threshold was picked using test data, so the threshold-tuned metrics are somewhat optimistic. A separate validation set should be used.
-- **GBT trained without class weights.** Only LR and RF used `weightCol`.
-- **Airports are index-encoded.** `StringIndexer` indices work for tree models, but Logistic Regression treats them as ordered numbers, which is not ideal. One-hot encoding would suit LR better.
+- **Schedule features only.** Weather, air traffic control restrictions and the delay of the incoming aircraft are major causes of departure delays, and none of them are in the feature set.
+- **No gain over the baseline on later months.** On the time-based hold-out, the origin x hour baseline (AUC-ROC 0.6278) is level with GBT (0.6268).
+- **GBT trained without class weights.** Only Logistic Regression and Random Forest use `weightCol`, so the models are not trained the same way.
+- **Airports are index-encoded.** `StringIndexer` indices work for tree models, but Logistic Regression treats them as ordered numbers. One-hot encoding would suit it better.
+- **One seed.** Sampling, splits and models use seed 42 only, so there is no measure of how much the numbers move with another seed.
+- **70% sample.** 30% of the flown flights are not used, to keep the run short.
+- **Impurity importance only.** It favours features with many values, such as airports, and does not show cause and effect.
 - **ChiSqSelector is not suitable for these features.** ChiSqSelector expects non-negative categorical features, so its ranking of the sine/cosine and continuous features is not reliable. It selected the first 8 features in column order. Retraining GBT on those 8 features lowered AUC from 0.7011 to 0.6421, so all 12 features were kept.
-- **No weather or air traffic data.** Weather, air traffic control restrictions and the delay of the incoming aircraft are major causes of departure delays, and none of them are in the feature set.
+- **Departure delay, not arrival.** The label uses departure delay, so the results do not map directly to on-time measures based on arrival.
 
 ## Next steps
 
-- Add weather data for origin and destination airports.
-- Add airport congestion features, such as scheduled departures per hour and historical delay rates by airport and hour.
-- Train GBT with class weights (`weightCol`).
-- Choose the decision threshold on a validation split, then report final metrics on an untouched test set.
-- Check the cancelled filter and the null drop to recover rows that should not have been removed.
+- Add weather data for origin and destination airports, and the delay of the inbound aircraft.
+- Add congestion features, such as scheduled departures per hour at each airport.
+- Train GBT with class weights (`weightCol`) and give Logistic Regression one-hot encoded airports.
+- Use a rolling time-based split to choose models and the threshold.
+- Repeat the run with several seeds.
 
 ## EDA figures
 
