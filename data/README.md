@@ -17,7 +17,7 @@ The notebook reads all 35 columns and then keeps these 11:
 | `month` | feature (sine/cosine encoded) |
 | `day_of_week` | feature (sine/cosine encoded) |
 | `day_of_month` | feature (sine/cosine encoded) |
-| `crs_dep_time` | feature: scheduled departure time (sine/cosine encoded) |
+| `crs_dep_time` | feature: scheduled departure time, converted from HHMM to minutes since midnight, then sine/cosine encoded |
 | `op_unique_carrier` | feature: carrier code (StringIndexer) |
 | `origin` | feature: origin airport (StringIndexer) |
 | `dest` | feature: destination airport (StringIndexer) |
@@ -26,17 +26,23 @@ The notebook reads all 35 columns and then keeps these 11:
 | `dep_delay` | target source: label is 1 when `dep_delay` >= 15 minutes |
 | `cancelled` | filter: only rows with `cancelled == 0` are kept |
 
-## Where to put it in Colab
+## Where to put it
 
-The notebook mounts Google Drive and reads the file from this path:
+The configuration cell at the top of the notebook looks for the CSV in this order:
 
-```
-/content/drive/MyDrive/DSAI4202_Project/flight_data_2024.csv
-```
+1. The path in the `FLIGHT_DATA_PATH` environment variable, if it is set.
+2. `data/flight_data_2024.csv` in the repository. In Google Colab the notebook clones
+   the repository first, so this is the `data/` folder of that clone.
+3. In Google Colab only, if that file is missing: the notebook mounts Google Drive and
+   looks for `flight_data_2024.csv` at the top level of the mounted Drive or one folder down.
 
-Create a `DSAI4202_Project` folder in your Google Drive and upload the CSV there,
-or change the path in the data loading cell. The notebook also saves its plots
-to the same folder.
+Plots are saved to the `figures/` folder of the repository.
 
-CSV and Parquet files are listed in `.gitignore`, so a local copy placed in this
-folder will not be committed.
+The whole `data/` folder except this README is listed in `.gitignore`, so a local
+copy placed here will not be committed.
+
+## Licence and credit
+
+The Kaggle dataset is published under CC0 (public domain). It is built from the
+US Bureau of Transportation Statistics (BTS) TranStats Airline On-Time Performance
+data for 2024.
