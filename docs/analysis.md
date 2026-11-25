@@ -80,7 +80,7 @@ The same pipelines and the baseline are trained on January to September (3,650,8
 
 `pip install -r requirements.txt` installs the pinned versions (pyspark 4.0.2, pandas, numpy, matplotlib, seaborn). Spark 4 also needs Java 17 or later.
 
-The configuration cell at the top of the notebook sets the data path, output folder, seed and sample fraction. It reads the CSV from `data/flight_data_2024.csv`, or from the path in the `FLIGHT_DATA_PATH` environment variable. In Google Colab it mounts Google Drive and looks for `flight_data_2024.csv` at the top level of the mounted Drive or one folder down. Figures are saved to `figures/`.
+The configuration cell at the top of the notebook sets the data path, output folder, seed and sample fraction. It reads the CSV from `data/flight_data_2024.csv`, or from the path in the `FLIGHT_DATA_PATH` environment variable. In Google Colab, if that file is missing, it mounts the cloud storage of the signed-in Colab account and looks for `flight_data_2024.csv` at its top level or one folder down. Figures are saved to `figures/`.
 
 The saved outputs come from one run from top to bottom on Spark 4.0.2 (`local[4]`, 16 shuffle partitions, seed 42).
 
