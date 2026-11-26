@@ -33,8 +33,8 @@ The configuration cell at the top of the notebook looks for the CSV in this orde
 1. The path in the `FLIGHT_DATA_PATH` environment variable, if it is set.
 2. `data/flight_data_2024.csv` in the repository. In Google Colab the notebook clones
    the repository first, so this is the `data/` folder of that clone.
-3. In Google Colab only, if that file is missing: the notebook mounts the cloud storage of the
-   signed-in Colab account and looks for `flight_data_2024.csv` at its top level or one folder down.
+3. In Google Colab only, if that file is missing: the notebook mounts Google Drive and looks for
+   `flight_data_2024.csv` at its top level or one folder down.
 
 Plots are saved to the `figures/` folder of the repository.
 
