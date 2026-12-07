@@ -1,6 +1,6 @@
 # Flight Departure Delay Prediction with PySpark
 
-[![CI](https://github.com/maryam843/flight-delay-prediction-pyspark/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/flight-delay-prediction-pyspark/actions/workflows/ci.yml)
+[![CI](https://github.com/maryam843/flight-departure-delay-prediction-pyspark/actions/workflows/ci.yml/badge.svg)](https://github.com/maryam843/flight-departure-delay-prediction-pyspark/actions/workflows/ci.yml)
 
 A PySpark MLlib study that predicts whether a 2024 US domestic flight will leave 15 or more minutes late, using only schedule information known before departure, and checks the result against a simple historical baseline and against later months.
 
@@ -59,8 +59,8 @@ Accuracy is not used to rank the models: GBT's 0.7969 on the random test split i
 Needs Python 3.12 (the CI version) and Java 17 or newer (Spark 4).
 
 ```bash
-git clone https://github.com/maryam843/flight-delay-prediction-pyspark.git
-cd flight-delay-prediction-pyspark
+git clone https://github.com/maryam843/flight-departure-delay-prediction-pyspark.git
+cd flight-departure-delay-prediction-pyspark
 python3.12 -m venv .venv
 . .venv/bin/activate
 pip install -r requirements-dev.txt
